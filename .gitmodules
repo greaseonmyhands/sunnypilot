@@ -20,3 +20,5 @@
 	path = openpilot/sunnypilot/neural_network_data
   url = https://github.com/sunnypilot/neural-network-data.git
 
+[submodule "opendbc_repo"]
+	url = https://github.com/greaseonmyhands/opendbc.git
