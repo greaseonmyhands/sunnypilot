@@ -22,8 +22,10 @@ class PanelType(IntEnum):
 ICBM_DESC = tr_noop("When enabled, sunnypilot will attempt to manage the built-in cruise control buttons " +
                     "by emulating button presses for limited longitudinal control.")
 ICBM_LEAD_FOLLOW_DESC = tr_noop("When enabled with ICBM, sunnypilot lowers the cruise set speed behind a slower vehicle " +
-                                 "and raises it back to your set speed when the lane clears. It never sets a speed above yours, " +
-                                 "only slows as much as the cruise control can, and does not stop. Always be ready to brake.")
+                                 "and raises it back to your set speed when the lane clears. It never sets a speed above yours " +
+                                 "and only slows as much as the cruise control can. If the vehicle ahead is slower than " +
+                                 "the lowest cruise speed, cruise is canceled. The distance button sets the following gap. " +
+                                 "Always be ready to brake.")
 ICMB_UNAVAILABLE = tr_noop("Intelligent Cruise Button Management is currently unavailable on this platform.")
 ICMB_UNAVAILABLE_LONG_AVAILABLE = tr_noop("Disable the sunnypilot Longitudinal Control (alpha) toggle to allow Intelligent Cruise Button Management.")
 ICMB_UNAVAILABLE_LONG_UNAVAILABLE = tr_noop("sunnypilot Longitudinal Control is the default longitudinal control for this platform.")

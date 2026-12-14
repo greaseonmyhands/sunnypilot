@@ -30,6 +30,7 @@ from openpilot.sunnypilot.mads.mads import ModularAssistiveDrivingSystem
 from openpilot.sunnypilot import get_sanitize_int_param
 from openpilot.sunnypilot.selfdrive.car.car_specific import CarSpecificEventsSP
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.controller import IntelligentCruiseButtonManagement
+from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import LEAD_FOLLOW_PARAM, distance_button_sets_personality
 from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
@@ -145,6 +146,7 @@ class SelfdriveD:
       max(log.LongitudinalPersonality.schema.enumerants.values()),
       self.params
     )
+    self.icbm_lead_follow = self.params.get_bool(LEAD_FOLLOW_PARAM)
     self.recalibrating_seen = False
     self.startup_cruise_checked = False
     self.dm_lockout_set = False
@@ -520,7 +522,7 @@ class SelfdriveD:
       self.events.remove(EventName.canBusMissing)
 
     # Decrement personality on distance button press
-    if self.CP.openpilotLongitudinalControl:
+    if distance_button_sets_personality(self.CP.openpilotLongitudinalControl, self.CP_SP.pcmCruiseSpeed, self.icbm_lead_follow):
       if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):
         self.personality = (self.personality - 1) % 3
         self.params.put('LongitudinalPersonality', self.personality)
@@ -668,6 +670,7 @@ class SelfdriveD:
       self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
       self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
       self.personality = self.params.get("LongitudinalPersonality", return_default=True)
+      self.icbm_lead_follow = self.params.get_bool(LEAD_FOLLOW_PARAM)
 
       self.mads.read_params()
       time.sleep(0.1)

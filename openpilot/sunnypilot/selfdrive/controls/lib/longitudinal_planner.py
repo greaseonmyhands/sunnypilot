@@ -12,7 +12,7 @@ from openpilot.common.params import Params
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
-from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import IcbmLeadFollow
+from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import IcbmLeadFollow, LEAD_FOLLOW_PARAM
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import SpeedLimitAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver
@@ -21,7 +21,6 @@ from openpilot.sunnypilot.models.helpers import get_active_bundle
 
 LongitudinalPlanSource = custom.LongitudinalPlanSP.LongitudinalPlanSource
 
-LEAD_FOLLOW_PARAM = "IntelligentCruiseButtonManagementLeadFollow"
 LEAD_FOLLOW_PARAM_CHECK_FRAMES = 20  # ~1 s at the model rate
 
 

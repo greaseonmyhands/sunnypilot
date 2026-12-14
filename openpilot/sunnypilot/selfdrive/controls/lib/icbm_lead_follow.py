@@ -32,9 +32,20 @@ T_LOOKAHEAD = 2.0  # s: plan speed this far ahead becomes the set-speed target
 RAISE_RATE = 1.0 * CV.MPH_TO_MS  # m/s per s
 RAISE_DEADBAND = 2.0 * CV.MPH_TO_MS  # m/s: smaller increases are held
 INACTIVE = math.inf
+LEAD_FOLLOW_PARAM = "IntelligentCruiseButtonManagementLeadFollow"
 CANCEL_SET_SPEED = 24.5 * CV.MPH_TO_MS  # m/s: set speed at/below this counts as "already at the 24 mph floor"
 CANCEL_BELOW = 23.5 * CV.MPH_TO_MS  # m/s: plan speed below this means the lead is slower than the floor
 CANCEL_DEBOUNCE_S = 0.5
+
+
+def distance_button_sets_personality(openpilot_longitudinal: bool, pcm_cruise_speed: bool, lead_follow_enabled: bool) -> bool:
+  """Whether the steering-wheel distance button cycles the following-distance personality.
+
+  Stock: only with openpilot longitudinal. With ICBM lead following on, the long MPC's lead plan (which uses
+  the personality for its following gap) drives the set speed, so the distance button sets that gap too.
+  """
+  icbm_in_use = not openpilot_longitudinal and not pcm_cruise_speed
+  return openpilot_longitudinal or (icbm_in_use and lead_follow_enabled)
 
 
 class IcbmLeadFollow:

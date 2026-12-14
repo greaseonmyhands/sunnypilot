@@ -9,7 +9,7 @@ import math
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import (
-  CANCEL_DEBOUNCE_S, IcbmLeadFollow, RAISE_DEADBAND, RAISE_RATE, T_LOOKAHEAD,
+  CANCEL_DEBOUNCE_S, IcbmLeadFollow, RAISE_DEADBAND, RAISE_RATE, T_LOOKAHEAD, distance_button_sets_personality,
 )
 
 MPH = CV.MPH_TO_MS
@@ -143,3 +143,18 @@ class TestIcbmLeadFollowCancelAtFloor:
     lf = step(IcbmLeadFollow(), v_plan=18 * MPH, set_speed=24 * MPH, n=DEBOUNCE_FRAMES)
     step(lf, engaged=False)
     assert not lf.cancel and not lf.shadow_cancel
+
+
+class TestDistanceButtonSetsPersonality:
+  def test_stock_openpilot_longitudinal(self):
+    assert distance_button_sets_personality(True, False, False)
+
+  def test_icbm_with_lead_follow_on(self):
+    assert distance_button_sets_personality(False, False, True)
+
+  def test_icbm_with_lead_follow_off(self):
+    assert not distance_button_sets_personality(False, False, False)
+
+  def test_pcm_cruise_speed_car_never(self):
+    # not an ICBM car: the toggle can't apply even if a stale param is set
+    assert not distance_button_sets_personality(False, True, True)
