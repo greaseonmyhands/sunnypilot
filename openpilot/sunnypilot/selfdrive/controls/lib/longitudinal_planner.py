@@ -12,7 +12,7 @@ from openpilot.common.params import Params
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
-from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import IcbmLeadFollow, LEAD_FOLLOW_PARAM
+from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import IcbmLeadFollow, LEAD_FOLLOW_PARAM, lead_follow_floor
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import SpeedLimitAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver
@@ -51,7 +51,7 @@ class LongitudinalPlannerSP:
 
     # ICBM lead following: only on cars where ICBM moves the PCM set speed
     self.icbm_in_use = not CP.openpilotLongitudinalControl and not CP_SP.pcmCruiseSpeed
-    self.lead_follow = IcbmLeadFollow()
+    self.lead_follow = IcbmLeadFollow(floor=lead_follow_floor(CP.minSteerSpeed))
     self.lead_follow_params = Params()
     self.lead_follow_enabled = False
     self.lead_follow_frame = 0

@@ -10,6 +10,7 @@ from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import (
   CANCEL_DEBOUNCE_S, IcbmLeadFollow, RAISE_DEADBAND, RAISE_RATE, T_LOOKAHEAD, distance_button_sets_personality,
+  lead_follow_floor,
 )
 
 MPH = CV.MPH_TO_MS
@@ -143,6 +144,27 @@ class TestIcbmLeadFollowCancelAtFloor:
     lf = step(IcbmLeadFollow(), v_plan=18 * MPH, set_speed=24 * MPH, n=DEBOUNCE_FRAMES)
     step(lf, engaged=False)
     assert not lf.cancel and not lf.shadow_cancel
+
+
+class TestIcbmLeadFollowSteerFloor:
+  """K2XX: minSteerSpeed 40 mph is above the 24 mph PCM floor, so lead following stops there instead."""
+  FLOOR = lead_follow_floor(40 * MPH)
+
+  def test_floor_is_higher_of_pcm_and_min_steer(self):
+    assert lead_follow_floor(3.0) == 24 * MPH
+    assert self.FLOOR == 40 * MPH
+
+  def test_cancels_at_steer_floor(self):
+    lf = step(IcbmLeadFollow(floor=self.FLOOR), v_plan=35 * MPH, set_speed=40 * MPH, n=DEBOUNCE_FRAMES)
+    assert lf.cancel
+
+  def test_no_cancel_above_steer_floor(self):
+    lf = step(IcbmLeadFollow(floor=self.FLOOR), v_plan=35 * MPH, set_speed=45 * MPH, n=5 * DEBOUNCE_FRAMES)
+    assert not lf.cancel
+
+  def test_no_cancel_when_lead_at_steer_floor(self):
+    lf = step(IcbmLeadFollow(floor=self.FLOOR), v_plan=40 * MPH, set_speed=40 * MPH, n=5 * DEBOUNCE_FRAMES)
+    assert not lf.cancel
 
 
 class TestDistanceButtonSetsPersonality:

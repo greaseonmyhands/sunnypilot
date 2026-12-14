@@ -13,9 +13,10 @@ lead-limited. It can only LOWER the target, never raise it above the driver's ow
 Lowering applies at once; raising back is rate-limited with a deadband so a wobbling lead does not
 make the set speed chatter.
 
-At the floor: the PCM will not hold a set speed below 24 mph. If the set speed is already there and the
-lead-limited plan still wants slower, holding 24 would keep driving at a slower car, so request a cruise
-cancel instead (after CANCEL_DEBOUNCE_S, so a one-frame lead flicker does not drop cruise). The driver
+At the floor: the PCM will not hold a set speed below 24 mph, and below CP.minSteerSpeed lateral is
+unavailable (K2XX: 40 mph, the EPS ignores LKA below ~38 mph), so the floor is the higher of the two. If the
+set speed is already at the floor and the lead-limited plan still wants slower, holding the floor would keep
+driving at a slower car, so request a cruise cancel instead (after CANCEL_DEBOUNCE_S, so a one-frame lead flicker does not drop cruise). The driver
 re-engages with RES/SET; nothing here resumes cruise.
 
 The would-be target and cancel are always computed while engaged (shadow_v_target, shadow_cancel) so
@@ -33,8 +34,8 @@ RAISE_RATE = 1.0 * CV.MPH_TO_MS  # m/s per s
 RAISE_DEADBAND = 2.0 * CV.MPH_TO_MS  # m/s: smaller increases are held
 INACTIVE = math.inf
 LEAD_FOLLOW_PARAM = "IntelligentCruiseButtonManagementLeadFollow"
-CANCEL_SET_SPEED = 24.5 * CV.MPH_TO_MS  # m/s: set speed at/below this counts as "already at the 24 mph floor"
-CANCEL_BELOW = 23.5 * CV.MPH_TO_MS  # m/s: plan speed below this means the lead is slower than the floor
+PCM_FLOOR = 24 * CV.MPH_TO_MS  # m/s: the GM PCM will not hold a set speed below this
+FLOOR_MARGIN = 0.5 * CV.MPH_TO_MS  # m/s: set speed within this of the floor counts as at it; plan this far below is slower
 CANCEL_DEBOUNCE_S = 0.5
 
 
@@ -48,9 +49,17 @@ def distance_button_sets_personality(openpilot_longitudinal: bool, pcm_cruise_sp
   return openpilot_longitudinal or (icbm_in_use and lead_follow_enabled)
 
 
+def lead_follow_floor(min_steer_speed: float) -> float:
+  """Set-speed floor for lead following: the PCM floor, or minSteerSpeed if higher."""
+  return max(PCM_FLOOR, min_steer_speed)
+
+
 class IcbmLeadFollow:
-  def __init__(self, dt: float = DT_MDL):
+  def __init__(self, dt: float = DT_MDL, floor: float = PCM_FLOOR):
     self.dt = dt
+    self.floor = floor  # lowest set speed ICBM will tap down to (max of the PCM floor and minSteerSpeed)
+    self.cancel_set_speed = floor + FLOOR_MARGIN  # set speed at/below this counts as already at the floor
+    self.cancel_below = floor - FLOOR_MARGIN  # plan speed below this means the lead is slower than the floor
     self.shadow_v_target = INACTIVE  # what lead following wants (computed with the toggle off too)
     self.output_v_target = INACTIVE  # what is applied (INACTIVE unless enabled and limiting)
     self.active = False
@@ -91,7 +100,7 @@ class IcbmLeadFollow:
     self.active = enabled and out < INACTIVE
     self.output_v_target = out if self.active else INACTIVE
 
-    if desired < CANCEL_BELOW and set_speed <= CANCEL_SET_SPEED:
+    if desired < self.cancel_below and set_speed <= self.cancel_set_speed:
       self._below_floor_frames += 1
     else:
       self._below_floor_frames = 0
