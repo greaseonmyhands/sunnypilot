@@ -8,9 +8,11 @@ See the LICENSE.md file in the root directory for more details.
 from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from openpilot.common.constants import CV
+from openpilot.common.params import Params
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
+from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import IcbmLeadFollow
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import SpeedLimitAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver
@@ -18,6 +20,9 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 from openpilot.sunnypilot.models.helpers import get_active_bundle
 
 LongitudinalPlanSource = custom.LongitudinalPlanSP.LongitudinalPlanSource
+
+LEAD_FOLLOW_PARAM = "IntelligentCruiseButtonManagementLeadFollow"
+LEAD_FOLLOW_PARAM_CHECK_FRAMES = 20  # ~1 s at the model rate
 
 
 class NoCurveSpeed:
@@ -44,6 +49,13 @@ class LongitudinalPlannerSP:
 
     self.output_v_target = 0.
     self.output_a_target = 0.
+
+    # ICBM lead following: only on cars where ICBM moves the PCM set speed
+    self.icbm_in_use = not CP.openpilotLongitudinalControl and not CP_SP.pcmCruiseSpeed
+    self.lead_follow = IcbmLeadFollow()
+    self.lead_follow_params = Params()
+    self.lead_follow_enabled = False
+    self.lead_follow_frame = 0
 
   def update_targets(self, sm: messaging.SubMaster, v_ego: float, a_ego: float, v_cruise: float) -> tuple[float, float]:
     CS = sm['carState']
@@ -86,6 +98,26 @@ class LongitudinalPlannerSP:
 
     self.events_sp.clear()
     self.e2e_alerts_helper.update(sm, self.events_sp)
+
+  def update_lead_follow(self, sm: messaging.SubMaster, plan_t_idxs, plan_speeds, lead_limited: bool) -> None:
+    """After the MPC solve: fold the lead-aware plan into ICBM's target (can only lower it).
+
+    Runs after update_targets, so the MPC's own cruise input never sees this (no feedback).
+    """
+    if not self.icbm_in_use:
+      return
+
+    if self.lead_follow_frame % LEAD_FOLLOW_PARAM_CHECK_FRAMES == 0:
+      self.lead_follow_enabled = self.lead_follow_params.get_bool(LEAD_FOLLOW_PARAM)
+    self.lead_follow_frame += 1
+
+    v_cruise = min(sm['carState'].vCruise, V_CRUISE_MAX) * CV.KPH_TO_MS
+    self.lead_follow.update(self.lead_follow_enabled, sm['carControl'].enabled, sm['radarState'].leadOne.status,
+                            lead_limited, plan_t_idxs, plan_speeds, v_cruise)
+
+    if self.lead_follow.active and self.lead_follow.output_v_target < self.output_v_target:
+      self.output_v_target = self.lead_follow.output_v_target
+      self.source = LongitudinalPlanSource.lead
 
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_sp_send = messaging.new_message('longitudinalPlanSP')
@@ -135,6 +167,12 @@ class LongitudinalPlannerSP:
     assist.active = self.sla.is_active
     assist.vTarget = float(self.sla.output_v_target)
     assist.aTarget = float(self.sla.output_a_target)
+
+    # ICBM lead following (shadow target is logged with the toggle off too)
+    leadFollow = longitudinalPlanSP.leadFollow
+    leadFollow.enabled = self.lead_follow_enabled
+    leadFollow.active = self.lead_follow.active
+    leadFollow.vTarget = float(self.lead_follow.shadow_v_target) if self.lead_follow.shadow_v_target != float('inf') else 0.
 
     # E2E Alerts
     e2eAlerts = longitudinalPlanSP.e2eAlerts

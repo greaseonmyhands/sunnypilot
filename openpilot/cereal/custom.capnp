@@ -206,6 +206,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
   aTarget @5 :Float32;
   events @6 :List(OnroadEventSP.Event);
   e2eAlerts @7 :E2eAlerts;
+  leadFollow @8 :LeadFollow;
 
   deprecated :group {
     dec @0 :DynamicExperimentalControlDEPRECATED;
@@ -306,11 +307,18 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     sccVision @1;
     sccMap @2;
     speedLimitAssist @3;
+    lead @4;
   }
 
   struct E2eAlerts {
     greenLightAlert @0 :Bool;
     leadDepartAlert @1 :Bool;
+  }
+
+  struct LeadFollow {
+    enabled @0 :Bool;
+    active @1 :Bool;
+    vTarget @2 :Float32;  # would-be lead-following set-speed target (m/s), 0 when none; logged with the toggle off too
   }
 }
 

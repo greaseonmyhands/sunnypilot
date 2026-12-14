@@ -1,0 +1,104 @@
+"""
+Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
+
+This file is part of sunnypilot and is licensed under the MIT License.
+See the LICENSE.md file in the root directory for more details.
+"""
+import math
+
+from openpilot.common.constants import CV
+from openpilot.common.realtime import DT_MDL
+from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import (
+  IcbmLeadFollow, RAISE_DEADBAND, RAISE_RATE, T_LOOKAHEAD,
+)
+
+MPH = CV.MPH_TO_MS
+V_CRUISE = 70 * MPH
+
+
+def plan_with_speed_at_lookahead(v):
+  """A plan whose speed at T_LOOKAHEAD is v (flat plan)."""
+  t_idxs = [0.0, 1.0, T_LOOKAHEAD, 4.0, 10.0]
+  return t_idxs, [v] * len(t_idxs)
+
+
+def step(lf, *, enabled=True, engaged=True, has_lead=True, lead_limited=True, v_plan=50 * MPH, v_cruise=V_CRUISE, n=1):
+  t, v = plan_with_speed_at_lookahead(v_plan)
+  for _ in range(n):
+    lf.update(enabled, engaged, has_lead, lead_limited, t, v, v_cruise)
+  return lf
+
+
+class TestIcbmLeadFollow:
+  def test_inactive_by_default(self):
+    lf = IcbmLeadFollow()
+    assert math.isinf(lf.output_v_target)
+    assert not lf.active
+
+  def test_lowers_immediately_to_lead_plan(self):
+    lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
+    assert abs(lf.output_v_target - 50 * MPH) < 1e-6
+    assert lf.active
+
+  def test_uses_plan_speed_at_lookahead(self):
+    lf = IcbmLeadFollow()
+    t_idxs = [0.0, 1.0, T_LOOKAHEAD, 4.0]
+    speeds = [60 * MPH, 55 * MPH, 48 * MPH, 40 * MPH]
+    lf.update(True, True, True, True, t_idxs, speeds, V_CRUISE)
+    assert abs(lf.output_v_target - 48 * MPH) < 1e-6
+
+  def test_never_above_driver_set_speed(self):
+    # a lead-limited plan faster than the driver's set speed does nothing
+    lf = step(IcbmLeadFollow(), v_plan=V_CRUISE + 5 * MPH)
+    assert math.isinf(lf.output_v_target)
+    assert not lf.active
+
+  def test_disabled_publishes_shadow_but_does_not_limit(self):
+    lf = step(IcbmLeadFollow(), enabled=False, v_plan=50 * MPH)
+    assert math.isinf(lf.output_v_target)  # nothing applied
+    assert not lf.active
+    assert abs(lf.shadow_v_target - 50 * MPH) < 1e-6  # still computed, for the logs
+
+  def test_requires_lead_and_lead_limited(self):
+    for kwargs in ({"has_lead": False}, {"lead_limited": False}):
+      lf = step(IcbmLeadFollow(), v_plan=50 * MPH, **kwargs)
+      assert math.isinf(lf.output_v_target), kwargs
+
+  def test_reset_when_not_engaged(self):
+    lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
+    step(lf, engaged=False)
+    assert math.isinf(lf.output_v_target)
+    assert math.isinf(lf.shadow_v_target)
+
+  def test_raise_is_rate_limited(self):
+    lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
+    step(lf, v_plan=60 * MPH, n=int(1.0 / DT_MDL))  # 1 s
+    expected = 50 * MPH + RAISE_RATE * 1.0
+    assert abs(lf.output_v_target - expected) < 0.2 * MPH, (lf.output_v_target / MPH, expected / MPH)
+
+  def test_raise_deadband_holds_small_increases(self):
+    lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
+    step(lf, v_plan=50 * MPH + RAISE_DEADBAND * 0.9, n=100)
+    assert abs(lf.output_v_target - 50 * MPH) < 1e-6
+
+  def test_dithering_lead_does_not_chatter(self):
+    lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
+    outs = []
+    for i in range(200):
+      step(lf, v_plan=(50 + (0.8 if i % 2 else -0.8)) * MPH)
+      outs.append(round(lf.output_v_target / MPH))
+    # lowered once to the dip, then held: at most one whole-mph change
+    assert len(set(outs)) <= 2, set(outs)
+
+  def test_lead_leaves_climbs_back_then_releases(self):
+    lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
+    step(lf, has_lead=False, n=int(10.0 / DT_MDL))  # 10 s at 1 mph/s: 60 mph, still limiting
+    assert lf.active and abs(lf.output_v_target - 60 * MPH) < 0.5 * MPH
+    step(lf, has_lead=False, n=int(15.0 / DT_MDL))  # past the driver's 70: released
+    assert math.isinf(lf.output_v_target)
+    assert not lf.active
+
+  def test_toggle_off_mid_follow_releases_immediately(self):
+    lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
+    step(lf, enabled=False, v_plan=50 * MPH)
+    assert math.isinf(lf.output_v_target)

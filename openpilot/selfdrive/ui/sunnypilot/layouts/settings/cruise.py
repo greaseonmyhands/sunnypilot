@@ -21,6 +21,9 @@ class PanelType(IntEnum):
 
 ICBM_DESC = tr_noop("When enabled, sunnypilot will attempt to manage the built-in cruise control buttons " +
                     "by emulating button presses for limited longitudinal control.")
+ICBM_LEAD_FOLLOW_DESC = tr_noop("When enabled with ICBM, sunnypilot lowers the cruise set speed behind a slower vehicle " +
+                                 "and raises it back to your set speed when the lane clears. It never sets a speed above yours, " +
+                                 "only slows as much as the cruise control can, and does not stop. Always be ready to brake.")
 ICMB_UNAVAILABLE = tr_noop("Intelligent Cruise Button Management is currently unavailable on this platform.")
 ICMB_UNAVAILABLE_LONG_AVAILABLE = tr_noop("Disable the sunnypilot Longitudinal Control (alpha) toggle to allow Intelligent Cruise Button Management.")
 ICMB_UNAVAILABLE_LONG_UNAVAILABLE = tr_noop("sunnypilot Longitudinal Control is the default longitudinal control for this platform.")
@@ -46,6 +49,11 @@ class CruiseLayout(Widget):
       title=tr("Intelligent Cruise Button Management (ICBM) (Alpha)"),
       description="",
       param="IntelligentCruiseButtonManagement")
+
+    self.icbm_lead_follow_toggle = toggle_item_sp(
+      title=tr("ICBM Lead Following (Experimental)"),
+      description=tr(ICBM_LEAD_FOLLOW_DESC),
+      param="IntelligentCruiseButtonManagementLeadFollow")
 
     self.scc_v_toggle = toggle_item_sp(
       title=tr("Smart Cruise Control - Vision"),
@@ -84,6 +92,7 @@ class CruiseLayout(Widget):
 
     items = [
       self.icbm_toggle,
+      self.icbm_lead_follow_toggle,
       self.scc_v_toggle,
       self.scc_m_toggle,
       self.custom_acc_toggle,
@@ -120,9 +129,13 @@ class CruiseLayout(Widget):
       if ui_state.CP_SP.intelligentCruiseButtonManagementAvailable and not has_long:
         self.icbm_toggle.action_item.set_enabled(ui_state.is_offroad())
         self.icbm_toggle.set_description(tr(ICBM_DESC))
+        self.icbm_lead_follow_toggle.action_item.set_enabled(ui_state.is_offroad() and
+                                                             ui_state.params.get_bool("IntelligentCruiseButtonManagement"))
       else:
         ui_state.params.remove("IntelligentCruiseButtonManagement")
+        ui_state.params.remove("IntelligentCruiseButtonManagementLeadFollow")
         self.icbm_toggle.action_item.set_enabled(False)
+        self.icbm_lead_follow_toggle.action_item.set_enabled(False)
 
         long_desc = ICMB_UNAVAILABLE
         if has_long:
@@ -151,6 +164,7 @@ class CruiseLayout(Widget):
     else:
       has_icbm = has_long = False
       self.icbm_toggle.action_item.set_enabled(False)
+      self.icbm_lead_follow_toggle.action_item.set_enabled(False)
       self.icbm_toggle.set_description(tr(ONROAD_ONLY_DESCRIPTION))
 
     show_custom_acc_desc = False
