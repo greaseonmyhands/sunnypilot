@@ -38,9 +38,11 @@ def make_planner(icbm_in_use=True, toggle=True, current_target=70 * MPH):
   return p
 
 
-def make_sm(v_cruise_mph=70, enabled=True, lead=True):
+def make_sm(v_cruise_mph=70, enabled=True, lead=True, set_speed_mph=None):
+  set_speed_mph = v_cruise_mph if set_speed_mph is None else set_speed_mph
   return {
-    'carState': SimpleNamespace(vCruise=v_cruise_mph * CV.MPH_TO_KPH),
+    'carState': SimpleNamespace(vCruise=v_cruise_mph * CV.MPH_TO_KPH,
+                                cruiseState=SimpleNamespace(speedCluster=set_speed_mph * MPH)),
     'carControl': SimpleNamespace(enabled=enabled),
     'radarState': SimpleNamespace(leadOne=SimpleNamespace(status=lead)),
   }
@@ -83,3 +85,9 @@ class TestUpdateLeadFollow:
       p = make_planner()
       p.update_lead_follow(sm, T_IDXS, [50 * MPH] * 4, lead_limited=limited)
       assert p.output_v_target == 70 * MPH
+
+  def test_cancel_at_floor_reaches_planner_state(self):
+    p = make_planner()
+    for _ in range(20):
+      p.update_lead_follow(make_sm(set_speed_mph=24), T_IDXS, [15 * MPH] * 4, lead_limited=True)
+    assert p.lead_follow.cancel

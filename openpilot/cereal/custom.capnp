@@ -319,6 +319,8 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     enabled @0 :Bool;
     active @1 :Bool;
     vTarget @2 :Float32;  # would-be lead-following set-speed target (m/s), 0 when none; logged with the toggle off too
+    cancel @3 :Bool;  # request a cruise cancel: set speed at the 24 mph floor and the lead still slower (toggle on)
+    shadowCancel @4 :Bool;  # same condition, logged with the toggle off too
   }
 }
 

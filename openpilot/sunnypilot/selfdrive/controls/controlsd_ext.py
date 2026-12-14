@@ -34,7 +34,7 @@ class ControlsExt(ModelStateBase):
     self.CP_SP = messaging.log_from_bytes(params.get("CarParamsSP", block=True), custom.CarParamsSP)
     cloudlog.info("controlsd_ext got CarParamsSP")
 
-    self.sm_services_ext = ['radarState', 'selfdriveStateSP']
+    self.sm_services_ext = ['radarState', 'selfdriveStateSP', 'longitudinalPlanSP']
     self.pm_services_ext = ['carControlSP']
 
   def initialize_lateral_control(self, lac, CI, dt):
@@ -93,6 +93,11 @@ class ControlsExt(ModelStateBase):
       'radar': src.radar,
       'radarTrackId': src.radarTrackId,
     }
+
+  @staticmethod
+  def icbm_lead_follow_cancel(sm: messaging.SubMaster, enabled: bool) -> bool:
+    """ICBM lead following asks for a cruise cancel (lead slower than the 24 mph floor). Only while engaged."""
+    return enabled and sm.alive['longitudinalPlanSP'] and sm['longitudinalPlanSP'].leadFollow.cancel
 
   def state_control_ext(self, sm: messaging.SubMaster) -> custom.CarControlSP:
     if sm.recv_frame['radarState'] != self._lead_frame:

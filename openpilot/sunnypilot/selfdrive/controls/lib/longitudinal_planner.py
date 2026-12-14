@@ -113,7 +113,8 @@ class LongitudinalPlannerSP:
 
     v_cruise = min(sm['carState'].vCruise, V_CRUISE_MAX) * CV.KPH_TO_MS
     self.lead_follow.update(self.lead_follow_enabled, sm['carControl'].enabled, sm['radarState'].leadOne.status,
-                            lead_limited, plan_t_idxs, plan_speeds, v_cruise)
+                            lead_limited, plan_t_idxs, plan_speeds, v_cruise,
+                            sm['carState'].cruiseState.speedCluster)
 
     if self.lead_follow.active and self.lead_follow.output_v_target < self.output_v_target:
       self.output_v_target = self.lead_follow.output_v_target
@@ -173,6 +174,8 @@ class LongitudinalPlannerSP:
     leadFollow.enabled = self.lead_follow_enabled
     leadFollow.active = self.lead_follow.active
     leadFollow.vTarget = float(self.lead_follow.shadow_v_target) if self.lead_follow.shadow_v_target != float('inf') else 0.
+    leadFollow.cancel = self.lead_follow.cancel
+    leadFollow.shadowCancel = self.lead_follow.shadow_cancel
 
     # E2E Alerts
     e2eAlerts = longitudinalPlanSP.e2eAlerts

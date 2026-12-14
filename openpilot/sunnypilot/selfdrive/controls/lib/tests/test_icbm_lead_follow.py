@@ -9,7 +9,7 @@ import math
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import (
-  IcbmLeadFollow, RAISE_DEADBAND, RAISE_RATE, T_LOOKAHEAD,
+  CANCEL_DEBOUNCE_S, IcbmLeadFollow, RAISE_DEADBAND, RAISE_RATE, T_LOOKAHEAD,
 )
 
 MPH = CV.MPH_TO_MS
@@ -22,10 +22,11 @@ def plan_with_speed_at_lookahead(v):
   return t_idxs, [v] * len(t_idxs)
 
 
-def step(lf, *, enabled=True, engaged=True, has_lead=True, lead_limited=True, v_plan=50 * MPH, v_cruise=V_CRUISE, n=1):
+def step(lf, *, enabled=True, engaged=True, has_lead=True, lead_limited=True, v_plan=50 * MPH, v_cruise=V_CRUISE,
+         set_speed=V_CRUISE, n=1):
   t, v = plan_with_speed_at_lookahead(v_plan)
   for _ in range(n):
-    lf.update(enabled, engaged, has_lead, lead_limited, t, v, v_cruise)
+    lf.update(enabled, engaged, has_lead, lead_limited, t, v, v_cruise, set_speed)
   return lf
 
 
@@ -102,3 +103,43 @@ class TestIcbmLeadFollow:
     lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
     step(lf, enabled=False, v_plan=50 * MPH)
     assert math.isinf(lf.output_v_target)
+
+
+DEBOUNCE_FRAMES = int(round(CANCEL_DEBOUNCE_S / DT_MDL))
+
+
+class TestIcbmLeadFollowCancelAtFloor:
+  def test_cancels_when_at_floor_and_lead_slower(self):
+    lf = step(IcbmLeadFollow(), v_plan=18 * MPH, set_speed=24 * MPH, n=DEBOUNCE_FRAMES)
+    assert lf.cancel and lf.shadow_cancel
+
+  def test_debounced(self):
+    lf = step(IcbmLeadFollow(), v_plan=18 * MPH, set_speed=24 * MPH, n=DEBOUNCE_FRAMES - 1)
+    assert not lf.cancel
+    step(lf, v_plan=30 * MPH, set_speed=24 * MPH)  # lead speeds back up for one frame: timer restarts
+    step(lf, v_plan=18 * MPH, set_speed=24 * MPH, n=DEBOUNCE_FRAMES - 1)
+    assert not lf.cancel
+
+  def test_no_cancel_above_floor(self):
+    # set speed still walking down: keep tapping, don't cancel yet
+    lf = step(IcbmLeadFollow(), v_plan=18 * MPH, set_speed=30 * MPH, n=5 * DEBOUNCE_FRAMES)
+    assert not lf.cancel and not lf.shadow_cancel
+
+  def test_no_cancel_when_lead_at_or_above_floor(self):
+    lf = step(IcbmLeadFollow(), v_plan=24 * MPH, set_speed=24 * MPH, n=5 * DEBOUNCE_FRAMES)
+    assert not lf.cancel
+
+  def test_no_cancel_without_lead_limit(self):
+    lf = step(IcbmLeadFollow(), v_plan=18 * MPH, set_speed=24 * MPH, has_lead=False, n=5 * DEBOUNCE_FRAMES)
+    assert not lf.cancel
+    lf = step(IcbmLeadFollow(), v_plan=18 * MPH, set_speed=24 * MPH, lead_limited=False, n=5 * DEBOUNCE_FRAMES)
+    assert not lf.cancel
+
+  def test_toggle_off_shadow_only(self):
+    lf = step(IcbmLeadFollow(), enabled=False, v_plan=18 * MPH, set_speed=24 * MPH, n=DEBOUNCE_FRAMES)
+    assert lf.shadow_cancel and not lf.cancel
+
+  def test_clears_when_disengaged(self):
+    lf = step(IcbmLeadFollow(), v_plan=18 * MPH, set_speed=24 * MPH, n=DEBOUNCE_FRAMES)
+    step(lf, engaged=False)
+    assert not lf.cancel and not lf.shadow_cancel
