@@ -111,7 +111,7 @@ class LongitudinalPlannerSP:
     self.lead_follow_frame += 1
 
     v_cruise = min(sm['carState'].vCruise, V_CRUISE_MAX) * CV.KPH_TO_MS
-    self.lead_follow.update(self.lead_follow_enabled, sm['carControl'].enabled, sm['radarState'].leadOne.status,
+    self.lead_follow.update(self.lead_follow_enabled, sm['carControl'].enabled, sm['radarState'].leadOne.present,
                             lead_limited, plan_t_idxs, plan_speeds, v_cruise,
                             sm['carState'].cruiseState.speedCluster)
 
