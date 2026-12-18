@@ -9,8 +9,8 @@ import math
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.icbm_lead_follow import (
-  CANCEL_DEBOUNCE_S, IcbmLeadFollow, RAISE_DEADBAND, RAISE_RATE, T_LOOKAHEAD, distance_button_sets_personality,
-  lead_follow_floor,
+  CANCEL_DEBOUNCE_S, IcbmLeadFollow, LOWER_DEADBAND, RAISE_DEADBAND, RAISE_RATE, T_LOOKAHEAD,
+  distance_button_sets_personality, lead_follow_floor,
 )
 
 MPH = CV.MPH_TO_MS
@@ -82,6 +82,19 @@ class TestIcbmLeadFollow:
     lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
     step(lf, v_plan=50 * MPH + RAISE_DEADBAND * 0.9, n=100)
     assert abs(lf.output_v_target - 50 * MPH) < 1e-6
+
+  def test_lower_deadband_holds_small_drops(self):
+    # an established target does not chase a small dip in the lead plan (the hunting cushion)
+    lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
+    step(lf, v_plan=50 * MPH - LOWER_DEADBAND * 0.9, n=100)
+    assert abs(lf.output_v_target - 50 * MPH) < 1e-6
+
+  def test_lowers_past_deadband(self):
+    # a real drop (beyond the deadband) still lowers at once, to follow a genuinely slowing lead
+    lf = step(IcbmLeadFollow(), v_plan=50 * MPH)
+    target = 50 * MPH - 2 * LOWER_DEADBAND
+    step(lf, v_plan=target)
+    assert abs(lf.output_v_target - target) < 1e-6
 
   def test_dithering_lead_does_not_chatter(self):
     lf = step(IcbmLeadFollow(), v_plan=50 * MPH)

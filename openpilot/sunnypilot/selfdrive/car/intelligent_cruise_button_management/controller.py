@@ -17,7 +17,13 @@ State = custom.IntelligentCruiseButtonManagement.IntelligentCruiseButtonManageme
 SendButtonState = custom.IntelligentCruiseButtonManagement.SendButtonState
 
 ALLOWED_SPEED_THRESHOLD = 1.8  # m/s, ~4 MPH
-HYST_GAP = 0.0  # currently disabled; TODO-SP: might need to be brand-specific
+HYST_GAP = 0.0  # default: no hysteresis (historical behavior, preserved for brands not listed below)
+# Per-brand set-speed hysteresis, in display units (mph imperial / kph metric), applied to the plan's
+# vTarget before it is rounded to a whole-unit set speed. Without a band, sub-unit wobble in a lead-limited
+# plan flips the rounded target back and forth and the factory cruise stalk gets tapped up/down continuously.
+HYST_GAP_BY_BRAND = {
+  "gm": 1.0,  # GM ICBM taps the factory cruise stalk; a 1-unit band stops the set speed from chattering
+}
 INACTIVE_TIMER = 0.4
 
 
@@ -31,6 +37,8 @@ class IntelligentCruiseButtonManagement:
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP):
     self.CP = CP
     self.CP_SP = CP_SP
+
+    self.hyst_gap = HYST_GAP_BY_BRAND.get(CP.brand, HYST_GAP)
 
     self.v_target = 0
     self.v_cruise_cluster = 0
@@ -54,7 +62,7 @@ class IntelligentCruiseButtonManagement:
     speed_conv = CV.MS_TO_KPH if self.is_metric else CV.MS_TO_MPH
     ms_conv = CV.KPH_TO_MS if self.is_metric else CV.MPH_TO_MS
 
-    self.v_target_ms_last = apply_hysteresis(LP_SP.vTarget, self.v_target_ms_last, HYST_GAP * ms_conv)
+    self.v_target_ms_last = apply_hysteresis(LP_SP.vTarget, self.v_target_ms_last, self.hyst_gap * ms_conv)
 
     self.v_target = round(self.v_target_ms_last * speed_conv)
     self.v_cruise_min = get_minimum_set_speed(self.is_metric)

@@ -9,9 +9,9 @@ Lead following for Intelligent Cruise Button Management (ICBM).
 On cars without openpilot longitudinal control, the planner still runs the long MPC against
 radarState leads every cycle; its plan just drives nothing. This turns that plan into an extra
 target for ICBM's set speed: the plan speed T_LOOKAHEAD seconds ahead, used only while the plan is
-lead-limited. It can only LOWER the target, never raise it above the driver's own set speed.
-Lowering applies at once; raising back is rate-limited with a deadband so a wobbling lead does not
-make the set speed chatter.
+lead-limited. It can only LOWER the target, never raise it above the driver's own set speed. Small changes either way
+are absorbed by a deadband (a larger drop still lowers at once, to follow a genuinely slowing lead);
+raises past the deadband are rate-limited. A wobbling lead therefore does not make the set speed chatter.
 
 At the floor: the PCM will not hold a set speed below 24 mph, and below CP.minSteerSpeed lateral is
 unavailable (K2XX: 40 mph, the EPS ignores LKA below ~38 mph), so the floor is the higher of the two. If the
@@ -32,6 +32,7 @@ from openpilot.common.realtime import DT_MDL
 T_LOOKAHEAD = 2.0  # s: plan speed this far ahead becomes the set-speed target
 RAISE_RATE = 1.0 * CV.MPH_TO_MS  # m/s per s
 RAISE_DEADBAND = 2.0 * CV.MPH_TO_MS  # m/s: smaller increases are held
+LOWER_DEADBAND = 1.0 * CV.MPH_TO_MS  # m/s: smaller decreases are held (lead noise); larger ones still lower at once
 INACTIVE = math.inf
 LEAD_FOLLOW_PARAM = "IntelligentCruiseButtonManagementLeadFollow"
 PCM_FLOOR = 24 * CV.MPH_TO_MS  # m/s: the GM PCM will not hold a set speed below this
@@ -86,8 +87,11 @@ class IcbmLeadFollow:
     if has_lead and lead_limited and len(plan_speeds):
       desired = float(np.interp(T_LOOKAHEAD, plan_t_idxs, plan_speeds))
 
+    # Hold target inside [out - LOWER_DEADBAND, out + RAISE_DEADBAND] so a wobbling lead does not chatter
+    # the set speed. A drop past the lower deadband still applies at once (follow the slowing lead); a rise
+    # past the upper deadband is rate-limited. First acquisition (out == inf) lowers straight to the plan.
     out = self.shadow_v_target
-    if desired < out:
+    if desired < out - LOWER_DEADBAND:
       out = desired
     elif desired - out > RAISE_DEADBAND:
       out = min(desired, out + RAISE_RATE * self.dt)
