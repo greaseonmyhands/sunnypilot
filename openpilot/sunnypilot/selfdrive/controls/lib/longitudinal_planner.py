@@ -23,6 +23,13 @@ LongitudinalPlanSource = custom.LongitudinalPlanSP.LongitudinalPlanSource
 
 LEAD_FOLLOW_PARAM_CHECK_FRAMES = 20  # ~1 s at the model rate
 
+# Cap how far the vision/map curve controllers may pull the set speed below the driver's cruise setpoint.
+# On the highway a large curve-driven speed drop is a worse safety risk (speed differential with surrounding
+# traffic) than holding speed through a tight curve; if a corner needs more slowing than this, it saturates
+# laterally and the driver slows/steers. Lead following is deliberately NOT subject to this -- it must still
+# be able to slow the truck for a genuinely slower car ahead.
+MAX_CURVE_SLOWDOWN = 5.0 * CV.MPH_TO_MS  # m/s below the cruise setpoint
+
 
 class NoCurveSpeed:
   def reset(self):
@@ -75,10 +82,16 @@ class LongitudinalPlannerSP:
     self.sla.update(long_enabled, long_override, v_ego, a_ego, v_cruise_cluster, self.resolver.speed_limit,
                     self.resolver.speed_limit_final_last, has_speed_limit, self.resolver.distance, self.events_sp)
 
+    # Floor the curve controllers so they can't pull the set speed more than MAX_CURVE_SLOWDOWN below cruise.
+    # (Inactive controllers output V_CRUISE_UNSET, which stays well above the floor, so they're unaffected.)
+    curve_floor = v_cruise - MAX_CURVE_SLOWDOWN
+    scc_vision_v = max(self.scc.vision.output_v_target, curve_floor)
+    scc_map_v = max(self.scc.map.output_v_target, curve_floor)
+
     targets = {
       LongitudinalPlanSource.cruise: (v_cruise, a_ego),
-      LongitudinalPlanSource.sccVision: (self.scc.vision.output_v_target, self.scc.vision.output_a_target),
-      LongitudinalPlanSource.sccMap: (self.scc.map.output_v_target, self.scc.map.output_a_target),
+      LongitudinalPlanSource.sccVision: (scc_vision_v, self.scc.vision.output_a_target),
+      LongitudinalPlanSource.sccMap: (scc_map_v, self.scc.map.output_a_target),
       LongitudinalPlanSource.speedLimitAssist: (self.sla.output_v_target, self.sla.output_a_target),
     }
 
