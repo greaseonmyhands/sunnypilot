@@ -58,6 +58,13 @@ class LongitudinalPlannerSP:
     self.output_a_target = 0.
     self.stop_hold = StopHold()
 
+    # ICBM lead following: only on cars where ICBM moves the PCM set speed
+    self.icbm_in_use = not CP.openpilotLongitudinalControl and not CP_SP.pcmCruiseSpeed
+    self.lead_follow = IcbmLeadFollow(floor=lead_follow_floor(CP.minSteerSpeed))
+    self.lead_follow_params = Params()
+    self.lead_follow_enabled = False
+    self.lead_follow_frame = 0
+
   # LongitudinalPlanner assigns this every frame: a release shorter than the debounce keeps the stop
   @property
   def output_should_stop(self) -> bool:
@@ -66,13 +73,6 @@ class LongitudinalPlannerSP:
   @output_should_stop.setter
   def output_should_stop(self, should_stop: bool) -> None:
     self.stop_hold.update(should_stop)
-
-    # ICBM lead following: only on cars where ICBM moves the PCM set speed
-    self.icbm_in_use = not CP.openpilotLongitudinalControl and not CP_SP.pcmCruiseSpeed
-    self.lead_follow = IcbmLeadFollow(floor=lead_follow_floor(CP.minSteerSpeed))
-    self.lead_follow_params = Params()
-    self.lead_follow_enabled = False
-    self.lead_follow_frame = 0
 
   def update_targets(self, sm: messaging.SubMaster, v_ego: float, a_ego: float, v_cruise: float) -> tuple[float, float]:
     CS = sm['carState']
